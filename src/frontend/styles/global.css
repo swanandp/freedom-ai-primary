@@ -1,0 +1,271 @@
+/* font import should be at the top of the file */
+@import url("https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap");
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  height: 100vh;
+}
+
+/* Update text selection color globally */
+::selection {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+/* Windows-specific font size reduction using Office.js platform detection */
+.windows {
+  font-size: 0.9rem; /* 10% font size reduction for Windows only */
+}
+
+@theme inline {
+  /* Custom Classes */
+  --breakpoint-xs: 30rem; /* add custom xs breakpoint as add-in width is already small so we need to use a smaller breakpoint */
+  --text-2xs: 0.625rem; /* 10px */
+  --text-2xs--line-height: 0.875rem; /* 12.5px ≈ calc(1.25 / 0.625) */
+
+  /* Default Shadcn UI Colors */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Custom Design System Colors */
+  --color-block-bg: var(--block-bg);
+  --color-primary-on-button: var(--primary-on-button);
+  --color-back-bg: var(--back-bg);
+  --color-back-bg2: var(--back-bg2);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-neutral-mid: var(--neutral-mid);
+  --color-tertiary: var(--tertiary);
+  --color-elevated-subtle: var(--elevated-subtle);
+  --color-elevated-hover: var(--elevated-hover);
+  --color-primary-disabled: var(--primary-disabled);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-active: var(--primary-active);
+  --color-primary-pressed: var(--primary-pressed);
+  --color-green-50: var(--green-50);
+  --color-green-100: var(--green-100);
+  --color-green-900: var(--green-900);
+  --color-orange-50: var(--orange-50);
+  --color-orange-100: var(--orange-100);
+  --color-orange-400: var(--orange-400);
+  --color-orange-900: var(--orange-900);
+  --color-red-50: var(--red-50);
+  --color-red-100: var(--red-100);
+  --color-red-600: var(--red-600);
+  --color-red-700: var(--red-700);
+  --color-red-900: var(--red-900);
+
+  /* Font Styles */
+  --font-inter: "Inter", sans-serif;
+}
+
+:root {
+  /* Elegant minimal theme – warm neutrals, no blue */
+  --radius: 0.5rem;
+  --background: #ffffff;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-foreground: #1d1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1f;
+  --primary: #1d1d1f;
+  --primary-foreground: #ffffff;
+  --secondary: #424245;
+  --secondary-foreground: #ffffff;
+  --muted: #f5f5f7;
+  --muted-foreground: #86868b;
+  --accent: #f5f5f7;
+  --accent-foreground: #1d1d1f;
+  --destructive: #b24932;
+  --border: #e5e5ea;
+  --input: #e5e5ea;
+  --ring: #d2d2d7;
+  --chart-1: #1d1d1f;
+  --chart-2: #424245;
+  --chart-3: #86868b;
+  --chart-4: #a1a1a6;
+  --chart-5: #d2d2d7;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #1d1d1f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f5f5f7;
+  --sidebar-accent-foreground: #1d1d1f;
+  --sidebar-border: #e5e5ea;
+  --sidebar-ring: #d2d2d7;
+
+  /* Custom Design System Colors */
+  --block-bg: #ffffff;
+  --primary-on-button: #ffffff;
+  --back-bg: #f5f5f7;
+  --back-bg2: #ebebed;
+  --border-subtle: #e5e5ea;
+  --border-strong: #d2d2d7;
+  --neutral-mid: #86868b;
+  --tertiary: #6e6e73;
+  --elevated-subtle: #ebebed;
+  --elevated-hover: #e5e5ea;
+  --primary-disabled: #c7c7cc;
+  --primary-hover: #424245;
+  --primary-active: #1d1d1f;
+  --primary-pressed: #000000;
+  --green-50: #ecf9f0;
+  --green-100: #c4ebd0;
+  --green-700: #2d8849;
+  --green-900: #1b512b;
+  --orange-50: #fff5e6;
+  --orange-100: #ffdfb0;
+  --orange-400: #ffad33;
+  --orange-900: #6b4000;
+  --red-50: #fff0ed;
+  --red-100: #fed0c6;
+  --red-600: #e45e40;
+  --red-700: #b24932;
+  --red-900: #692b1d;
+}
+
+.dark {
+  /* Elegant minimal dark – neutral charcoal, no blue tint */
+  --background: #1d1d1f;
+  --foreground: #f5f5f7;
+  --card: #1d1d1f;
+  --card-foreground: #f5f5f7;
+  --popover: #2c2c2e;
+  --popover-foreground: #f5f5f7;
+  --primary: #f5f5f7;
+  --primary-foreground: #1d1d1f;
+  --secondary: #636366;
+  --secondary-foreground: #f5f5f7;
+  --muted: #2c2c2e;
+  --muted-foreground: #a1a1a6;
+  --accent: #2c2c2e;
+  --accent-foreground: #f5f5f7;
+  --destructive: #e45e40;
+  --border: #3a3a3c;
+  --input: #3a3a3c;
+  --ring: #48484a;
+  --chart-1: #f5f5f7;
+  --chart-2: #a1a1a6;
+  --chart-3: #636366;
+  --chart-4: #48484a;
+  --chart-5: #3a3a3c;
+  --sidebar: #1d1d1f;
+  --sidebar-foreground: #f5f5f7;
+  --sidebar-primary: #f5f5f7;
+  --sidebar-primary-foreground: #1d1d1f;
+  --sidebar-accent: #2c2c2e;
+  --sidebar-accent-foreground: #f5f5f7;
+  --sidebar-border: #3a3a3c;
+  --sidebar-ring: #48484a;
+
+  /* Custom Design System Colors */
+  --block-bg: #1d1d1f;
+  --primary-on-button: #1d1d1f;
+  --back-bg: #161618;
+  --back-bg2: #2c2c2e;
+  --border-subtle: #3a3a3c;
+  --border-strong: #48484a;
+  --neutral-mid: #a1a1a6;
+  --tertiary: #636366;
+  --elevated-subtle: #2c2c2e;
+  --elevated-hover: #363638;
+  --primary-disabled: #636366;
+  --primary-hover: #e5e5ea;
+  --primary-active: #f5f5f7;
+  --primary-pressed: #ffffff;
+  --green-50: #213225;
+  --green-100: #29422d;
+  --green-700: #2d8849;
+  --green-900: #e2fdf0;
+  --orange-50: #3c2a1b;
+  --orange-100: #4c351d;
+  --orange-400: #ffad33;
+  --orange-900: #ffeac0;
+  --red-50: #442020;
+  --red-100: #552727;
+  --red-600: #e45e40;
+  --red-700: #b24932;
+  --red-900: #fee3e3;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-inter);
+    font-optical-sizing: auto;
+  }
+}
+
+@layer utilities {
+  /* chrome, safari and opera */
+  .scrollbar-hidden::-webkit-scrollbar {
+    display: none;
+  }
+  /* IE, edge and firefox */
+  .scrollbar-hidden {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  /* Hide clear button in search inputs */
+  /* IE and Edge */
+  .search-clear-hidden::-ms-clear,
+  .search-clear-hidden::-ms-reveal {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  /* Chrome, Safari, Opera */
+  .search-clear-hidden::-webkit-search-decoration,
+  .search-clear-hidden::-webkit-search-cancel-button,
+  .search-clear-hidden::-webkit-search-results-button,
+  .search-clear-hidden::-webkit-search-results-decoration {
+    display: none;
+  }
+}

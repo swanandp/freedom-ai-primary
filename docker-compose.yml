@@ -1,0 +1,62 @@
+services:
+  freedomai_app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      - DATABASE_URL=mongodb://mongo:27017/freedomai-word-addin
+    env_file:
+      - .env
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - freedomai-network
+    command: sh -c "./wait-for-mongo.sh && npm run db:push && npm run db:seed && npm run dev"
+
+  mongo:
+    image: mongo:7
+    container_name: mongo
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    env_file:
+      - .env
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    networks:
+      - freedomai-network
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - freedomai-network
+
+  mongo-express:
+    image: mongo-express:latest
+    ports:
+      - "8082:8082"
+    env_file:
+      - .env
+    depends_on:
+      - mongo
+    networks:
+      - freedomai-network
+
+volumes:
+  mongo_data:
+  redis_data:
+
+networks:
+  freedomai-network:
+    driver: bridge

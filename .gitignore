@@ -1,0 +1,22 @@
+package-lock.json
+node_modules
+.env
+dist
+
+# MAC OS
+.DS_Store
+
+# Editor
+.vscode
+# Dev
+.DS_Store
+
+# Generated files
+*legora.js
+yarn.lock
+
+# Testing
+coverage/
+html/
+.zed
+.idea/

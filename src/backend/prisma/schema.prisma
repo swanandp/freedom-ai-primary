@@ -1,0 +1,289 @@
+// This is your main Prisma schema file
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+model Document {
+  id            String         @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String
+  conversations Conversation[]
+  rules         Rule[]
+}
+
+// Chat feature schema
+// This schema defines models for chat functionality
+
+model Conversation {
+  id         String    @id @default(auto()) @map("_id") @db.ObjectId
+  messages   Message[]
+  title      String?
+  userId     String
+  document   Document? @relation(fields: [documentId], references: [id])
+  documentId String?   @db.ObjectId
+  createdAt  DateTime  @default(now())
+}
+
+// Prisma schema for UIMessage structure
+model Message {
+  id           String        @id @map("_id") // AI SDK generates string IDs, not ObjectIds
+  role         MessageRole
+  metadata     Json? // Custom metadata as JSON
+  parts        Json[] // Array of message parts as JSON
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  Conversation Conversation? @relation(fields: [chatId], references: [id])
+  chatId       String?       @db.ObjectId
+
+  @@map("messages")
+}
+
+enum MessageRole {
+  system
+  user
+  assistant
+}
+
+// Document feature schema
+// This schema defines models for document functionality
+
+// Attachment feature schema
+// This schema defines models for file attachment functionality
+model Attachment {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  fileName          String // Original file name
+  contentType       String // MIME type
+  size              Int // File size in bytes
+  fileKey           String // Unique file key in storage
+  convertedPdfFileKey String? // File key for converted PDF (if applicable)
+  userId            String // Owner of the attachment
+  conversationId    String           @db.ObjectId // Required: link to conversation
+  status            AttachmentStatus @default(pending) // pending, uploaded, deleted
+  conversionStatus  ConversionStatus @default(not_started) // not_started, converting, completed, failed
+  createdAt         DateTime         @default(now())
+  uploadedAt        DateTime? // When file was successfully uploaded
+  convertedAt       DateTime? // When file was converted to PDF
+  deletedAt         DateTime? // When file was soft deleted
+
+  @@map("attachments")
+}
+
+enum AttachmentStatus {
+  pending
+  uploaded
+  deleted
+}
+
+enum ConversionStatus {
+  not_started
+  converting
+  completed
+  failed
+}
+
+// Bootstrap feature schema
+// This schema defines models for feature flags and configuration
+
+model FeatureFlag {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String   @unique // e.g., "otp_login", "google_login", "email_login"
+  config    Json // Flexible configuration object
+  status    String // "enabled" or "disabled"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  userId      String       @unique // SuperTokens user ID
+  email       String?
+  name        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  playbooks   Playbook[]
+}
+
+model Organization {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  orgId       String       @unique // SuperTokens organization ID or "default"
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+  playbooks   Playbook[]
+}
+
+model Membership {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  user           User         @relation(fields: [userId], references: [id])
+  userId         String       @db.ObjectId
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  organizationId String       @db.ObjectId
+  role           String       @default("member") // "owner", "admin", "member", "viewer"
+  status         String       @default("active") // "active", "inactive", "banned"
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, organizationId])
+}
+
+model Playbook {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  title          String
+  description    String?
+  visibility     String       @default("private") // "private" or "shared"
+  user           User         @relation(fields: [ownerId], references: [id])
+  ownerId        String       @db.ObjectId
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  organizationId String       @db.ObjectId
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  rules          Rule[]       @relation("PlaybookRules")
+  executions     PlaybookExecution[]
+}
+
+model Rule {
+  id              String    @id @default(auto()) @map("_id") @db.ObjectId
+  title           String
+  starting        String
+  unacceptable    String
+  fallbacks       Json // Array of {text, exampleLanguage}
+  exampleLanguage Json? // {starting: string, unacceptable: string}
+  reasoning       String?
+  order           Int       @default(0)
+  playbook        Playbook  @relation("PlaybookRules", fields: [playbookId], references: [id])
+  playbookId      String    @db.ObjectId
+  document        Document? @relation(fields: [documentId], references: [id])
+  documentId      String?   @db.ObjectId
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  executions      RuleExecution[]
+}
+
+model PlaybookExecution {
+  id          String         @id @default(auto()) @map("_id") @db.ObjectId
+  playbookId  String         @db.ObjectId
+  playbook    Playbook       @relation(fields: [playbookId], references: [id])
+  docId       String         // Document ID from request
+  userId      String         // User who executed the playbook
+  status      String         // "completed", "failed", "partial"
+  executedAt  DateTime       @default(now())
+  ruleExecutions RuleExecution[]
+
+  @@map("playbook_executions")
+}
+
+model RuleExecution {
+  id                String           @id @default(auto()) @map("_id") @db.ObjectId
+  playbookExecution  PlaybookExecution @relation(fields: [playbookExecutionId], references: [id])
+  playbookExecutionId String         @db.ObjectId
+  rule              Rule             @relation(fields: [ruleId], references: [id])
+  ruleId            String           @db.ObjectId
+  matchedPosition   String           // "starting", "unacceptable", "fallback1", "fallback2", "fallback3"
+  status            String           // "starting", "fallback", "unacceptable"
+  suggestEditStatus String           @default("not-started") // "not-started", "in-progress", "completed", "failed"
+  reasoning         String?          // Text explanation of the match
+  toolCalls         Json?            // Array of tool calls as JSON
+  executedAt        DateTime         @default(now())
+
+  @@map("rule_executions")
+}
+
+// Proofread feature schema
+// This schema defines models for proofread functionality
+
+model ProofreadCategory {
+  id           String         @id @default(auto()) @map("_id") @db.ObjectId
+  title        String
+  slug         String
+  description  String
+  promptHelper String
+  active       Boolean        @default(true)
+  rules        ProofreadRule[]
+  categoryExecutions ProofreadCategoryExecution[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@map("proofread_categories")
+}
+
+model ProofreadRule {
+  id           String            @id @default(auto()) @map("_id") @db.ObjectId
+  title        String
+  slug         String
+  description  String
+  prompt       String
+  suggestEdit  Boolean
+  category     ProofreadCategory @relation(fields: [categoryId], references: [id])
+  categoryId   String            @db.ObjectId
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  ruleExecutions ProofreadRuleExecution[]
+
+  @@map("proofread_rules")
+}
+
+model ProofreadExecution {
+  id           String              @id @default(auto()) @map("_id") @db.ObjectId
+  userId       String
+  documentId   String
+  status       String              @default("pending") // "pending", "running", "completed", "failed"
+  startedAt    DateTime            @default(now())
+  completedAt  DateTime?
+  results      Json?               // Summary of all results across categories
+  totalRules   Int                 @default(0)
+  completedRules Int               @default(0)
+  failedRules  Int                 @default(0)
+  categoryExecutions ProofreadCategoryExecution[]
+  ruleExecutions ProofreadRuleExecution[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@map("proofread_executions")
+}
+
+model ProofreadCategoryExecution {
+  id           String              @id @default(auto()) @map("_id") @db.ObjectId
+  execution    ProofreadExecution  @relation(fields: [executionId], references: [id])
+  executionId  String              @db.ObjectId
+  category     ProofreadCategory   @relation(fields: [categoryId], references: [id])
+  categoryId   String              @db.ObjectId
+  documentId   String
+  userId       String
+  status       String              @default("pending") // "pending", "running", "completed", "failed"
+  ruleExecutions ProofreadRuleExecution[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@map("proofread_category_executions")
+}
+
+
+model ProofreadRuleExecution {
+  id           String              @id @default(auto()) @map("_id") @db.ObjectId
+  execution    ProofreadExecution  @relation(fields: [executionId], references: [id])
+  executionId  String              @db.ObjectId
+  categoryExecution ProofreadCategoryExecution @relation(fields: [categoryExecutionId], references: [id])
+  categoryExecutionId String       @db.ObjectId
+  rule         ProofreadRule       @relation(fields: [ruleId], references: [id])
+  ruleId       String              @db.ObjectId
+  documentId   String
+  status       String              @default("pending") // "pending", "running", "completed", "failed"
+  startedAt    DateTime            @default(now())
+  completedAt  DateTime?
+  result       Json?               // Rule execution result with findings
+  tools        Json?               // Array of tools used during execution
+  parameters   Json?               // Parameters passed to tools during execution
+  error        String?             // Error message if failed
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@map("proofread_rule_executions")
+}
+

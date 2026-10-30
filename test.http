@@ -1,0 +1,204 @@
+### Test HTTP requests for Chat API
+
+### 1. Test Health Endpoint
+GET http://localhost:5173/health
+
+### 2. Test Bootstrap Feature Flags
+GET http://localhost:5173/api/v1/bootstrap
+
+### 3. Test Bootstrap Service Health
+GET http://localhost:5173/api/v1/bootstrap/health
+
+### 2. Test Get All Chats
+GET http://localhost:5173/api/v1/chat
+
+
+### 5. Test Get BullMQ Queue Statistics
+GET http://localhost:5173/api/v1/chat/queue/stats
+
+
+
+### 24. Test Create Message - Curl Equivalent
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Hello, this is a test message from user!",
+  "role": "user"
+}
+
+### 3. Test Get Specific Chat
+GET http://localhost:5173/api/v1/chat/test-chat-123/messages
+
+
+### 7. Test Create Message - Valid Assistant Message
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Hello! I'm an AI assistant. How can I help you today?",
+  "role": "assistant",
+  "chatId": "test-chat-mongo-123"
+}
+
+### 8. Test Create Message - System Message
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "System: Chat session started",
+  "role": "assistant"
+}
+
+### 9. Test Create Message - Long Content
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Hello from user.",
+  "role": "user"
+}
+
+### 10. Test Create Message - Special Characters
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Message with special chars: @#$%^&*()_+-=[]{}|;':\",./<>?`~",
+  "role": "user",
+  "chatId": "test-chat-123"
+}
+
+### 11. Test Create Message - Unicode Characters
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Message with unicode: 🚀✨🎉 Hello 世界! Привет! こんにちは!",
+  "role": "user",
+  "chatId": "test-chat-123"
+}
+
+### 12. Test Get Messages for Chat
+GET http://localhost:5173/api/v1/chat/test-chat-123/messages
+
+### 13. Test Create Message - Different Chat ID
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "This is a message in a different chat",
+  "role": "user",
+  "chatId": "another-chat-456"
+}
+
+### 14. Test Get Messages for Different Chat
+GET http://localhost:5173/api/v1/chat/another-chat-456/messages
+
+### 15. Test Invalid Message - Missing Content
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "role": "user",
+  "chatId": "test-chat-123"
+}
+
+### 16. Test Invalid Message - Missing Role
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "This message is missing the role field",
+  "chatId": "test-chat-123"
+}
+
+### 17. Test Invalid Message - Missing Chat ID
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "This message is missing the chatId field",
+  "role": "user"
+}
+
+### 18. Test Invalid Message - Invalid Role
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "This message has an invalid role",
+  "role": "invalid_role",
+  "chatId": "test-chat-123"
+}
+
+### 19. Test Invalid Message - Empty Content
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "",
+  "role": "user",
+  "chatId": "test-chat-123"
+}
+
+### 20. Test Invalid Message - Very Long Content
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "A".repeat(10000),
+  "role": "user",
+  "chatId": "test-chat-123"
+}
+
+### 21. Test Redis Connection (if you have a Redis health endpoint)
+GET http://localhost:5173/api/v1/health/redis
+
+### 22. Test Multiple Messages in Sequence
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "First message",
+  "role": "user",
+  "chatId": "sequence-test"
+}
+
+###
+
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Second message",
+  "role": "assistant",
+  "chatId": "sequence-test"
+}
+
+###
+
+POST http://localhost:5173/api/v1/chat/messages
+Content-Type: application/json
+
+{
+  "content": "Third message",
+  "role": "user",
+  "chatId": "sequence-test"
+}
+
+### 24. Test Get All Conversations (Assistant API)
+GET http://localhost:5173/api/v1/assistant/conversations
+Cookie: sAccessToken=eyJraWQiOi
+
+### 25. Test Get Conversations with Document ID Filter
+GET http://localhost:5173/api/v1/assistant/conversations?doc_id=68d76ec1a7b819c90f335c3f
+Cookie: sAccessToken=eyJraWQiOiJkL
+
+### 26. Test Get Conversations with Pagination
+GET http://localhost:5173/api/v1/assistant/conversations?page=1&limit=5
+Cookie: sAccessToken=eyJraWQiOiJ
+
+### 27. Test Get Conversations with Document ID Filter and Pagination
+GET http://localhost:5173/api/v1/assistant/conversations?doc_id=68d76ec1a7b819c90f335c3f&page=1&limit=10
+Cookie: sAccessToken=eyJraWQiOiJkL

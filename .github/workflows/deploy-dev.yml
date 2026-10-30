@@ -1,0 +1,178 @@
+name: Deploy to Development
+
+on:
+  release:
+    types: [published]
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: ".node-version"
+
+      - name: Re-checkout repository with updated version
+        uses: actions/checkout@v5
+
+      - name: Update package version from release tag
+        run: |
+          set -e  # Exit on any error
+
+          # Extract version from tag (remove leading 'v' if present)
+          VERSION=${GITHUB_REF_NAME#v}
+          echo "Updating package.json version to: $VERSION"
+
+          # Validate version format (must be x.x.x)
+          if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Error: Version format must be x.x.x (e.g., 1.2.3), got: $VERSION"
+            exit 1
+          fi
+
+          npm version $VERSION --no-git-tag-version
+
+      - name: Create .env file
+        run: |
+          set -e  # Exit on any error
+
+          cat > .env.temp << EOF
+          # Database
+          DATABASE_URL=${{ vars.DATABASE_URL }}
+
+          # Application
+          NODE_ENV=production
+          PORT=${{ vars.PORT }}
+          HOST=${{ vars.HOST }}
+
+          # Redis Configuration
+          REDIS_HOST=${{ vars.REDIS_HOST }}
+          REDIS_PORT=${{ vars.REDIS_PORT }}
+          REDIS_PASSWORD=
+
+          # SuperTokens Configuration
+          SUPERTOKENS_CONNECTION_URI=${{ vars.SUPERTOKENS_CONNECTION_URI }}
+          SUPERTOKENS_API_KEY=${{ secrets.SUPERTOKENS_API_KEY }}
+
+          GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+
+          AZURE_STORAGE_ACCOUNT_NAME=${{ vars.AZURE_STORAGE_ACCOUNT_NAME }}
+          AZURE_STORAGE_ACCOUNT_KEY=${{ secrets.AZURE_STORAGE_ACCOUNT_KEY }}
+          AZURE_STORAGE_CONTAINER_NAME=${{ vars.AZURE_STORAGE_CONTAINER_NAME }}
+
+          AZURE_OCR_API_URL=${{ vars.AZURE_OCR_API_URL }}
+          AZURE_OCR_API_KEY=${{ secrets.AZURE_OCR_API_KEY }}
+          AZURE_OCR_X_API_KEY=${{ secrets.AZURE_OCR_X_API_KEY }}
+
+          # LLM provider: openrouter (default) or anthropic
+          LLM_PROVIDER=${{ vars.LLM_PROVIDER }}
+
+          # OpenRouter Configuration
+          OPENROUTER_API_KEY=${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL=${{ vars.OPENROUTER_MODEL }}
+          PLAYBOOK_MODEL=${{ vars.PLAYBOOK_MODEL }}
+
+          # Claude API Configuration
+          ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_DEFAULT_MODEL=${{ vars.ANTHROPIC_DEFAULT_MODEL }}
+          ANTHROPIC_PLAYBOOK_MODEL=${{ vars.ANTHROPIC_PLAYBOOK_MODEL }}
+          ANTHROPIC_ASSISTANT_MODEL=${{ vars.ANTHROPIC_ASSISTANT_MODEL }}
+
+          SENTRY_ENABLE_LOGGING=${{ vars.SENTRY_ENABLE_LOGGING}}
+          SENTRY_DSN=${{ vars.SENTRY_DSN }}
+
+          # Mongo Express Configuration
+          ME_CONFIG_BASICAUTH_USERNAME=${{ vars.ME_CONFIG_BASICAUTH_USERNAME }}
+          ME_CONFIG_BASICAUTH_PASSWORD=${{ secrets.ME_CONFIG_BASICAUTH_PASSWORD }}
+          ME_CONFIG_MONGODB_URL=${{ vars.ME_CONFIG_MONGODB_URL }}
+
+          # Vite Environment Variables (Frontend)
+          VITE_HOST=${{ vars.VITE_HOST }}
+
+          # Tavily API Key for web search integration
+          TAVILY_API_KEY=${{ secrets.TAVILY_API_KEY }}
+
+          VITE_PDF_VIEWER_URL=${{ secrets.VITE_PDF_VIEWER_URL }}
+
+          # Fflags variables
+          VITE_FFLAGS_API_KEY=${{ secrets.FFLAGS_API_KEY }}
+          FFLAGS_API_KEY=${{ secrets.FFLAGS_API_KEY }}
+          VITE_FFLAGS_GROUP=${{ vars.FFLAGS_GROUP }}
+          FFLAGS_GROUP=${{ vars.FFLAGS_GROUP }}
+          VITE_FFLAGS_BASE_URL=${{ vars.FFLAGS_BASE_URL }}
+          FFLAGS_BASE_URL=${{ vars.FFLAGS_BASE_URL }}
+          VITE_FFLAGS_ORG_ID=${{ vars.FFLAGS_ORG_ID }}
+          FFLAGS_ORG_ID=${{ vars.FFLAGS_ORG_ID }}
+          EOF
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
+
+      - name: Build and push Docker image
+        run: |
+          set -e  # Exit on any error
+
+          # Login to GitHub Container Registry
+          echo ${{ secrets.REGISTRY_ACCESS_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+          # Build and push using docker buildx
+          docker buildx build \
+            --platform linux/amd64 \
+            -f Dockerfile.stage \
+            -t ghcr.io/superlinear-insights/lucio-word-addin:latest \
+            --push \
+            .
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: development
+
+    steps:
+      - name: Deploy to development server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ vars.DEV_HOST }}
+          username: ${{ vars.DEV_USERNAME }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          port: 22
+          script: |
+            set -e  # Exit on any error
+
+            # Navigate to project directory
+            cd ${{ vars.DEV_PROJECT_PATH }}
+
+            # Login to GitHub Container Registry
+            echo ${{ secrets.REGISTRY_ACCESS_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # Pull latest images
+            docker compose -f docker-compose.yml pull
+
+            # Stop existing containers
+            docker compose -f docker-compose.yml down
+
+            # Start containers with new images
+            docker compose -f docker-compose.yml up -d
+
+            # Show status
+            docker compose -f docker-compose.yml ps

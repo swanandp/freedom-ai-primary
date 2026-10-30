@@ -1,0 +1,11 @@
+# Ignore artifacts:
+dist
+coverage
+.claude
+
+# Ignore markdown files
+*.md
+
+# Ignore generated files
+*.js.map
+*.ts.map
