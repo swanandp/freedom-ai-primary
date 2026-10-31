@@ -138,7 +138,7 @@ docker-compose up --build
 This is to set the mongo replica
 
 ```bash
-docker exec -it mongo mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]})"
+docker compose exec mongo mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]})"
 ```
 
 ### Stopping the environment:

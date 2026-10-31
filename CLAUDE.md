@@ -49,7 +49,7 @@ npm run certs:uninstall # Remove SSL certificates
 # Docker development environment
 docker-compose up --build    # Start all services (app, MongoDB, Redis)
 # IMPORTANT: After first docker-compose up, initialize MongoDB replica set:
-docker exec -it mongo mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]})"
+docker compose exec mongo mongosh --eval "rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]})"
 docker-compose down -v       # Stop and remove volumes
 docker-compose logs -f freedomai_app  # Follow application logs
 docker-compose logs mongo    # View MongoDB logs
