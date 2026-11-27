@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# bin/model: show or switch the LLM provider and models in .env.
+#
+# It only ever touches LLM_PROVIDER and the six model variables read by
+# src/backend/lib/llm.ts. Every other line of .env is copied byte for byte,
+# the result is checked before it replaces .env, and the previous .env is
+# saved to .env.backups/ first. Run `bin/model help` for usage.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+BACKUP_DIR="$ROOT/.env.backups"
+KEEP_BACKUPS=10
+ROLES="default playbook assistant"
+MANAGED_KEYS="LLM_PROVIDER OPENROUTER_MODEL PLAYBOOK_MODEL ASSISTANT_MODEL ANTHROPIC_DEFAULT_MODEL ANTHROPIC_PLAYBOOK_MODEL ANTHROPIC_ASSISTANT_MODEL"
+MODELS_URL="https://openrouter.ai/api/v1/models"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  bin/model                        Show the active provider and models
+  bin/model <model-id> [role...]   Use a model for every role, or only the roles given
+  bin/model openrouter|anthropic   Switch provider and keep its configured models
+  bin/model search <term>          Search OpenRouter model IDs and names
+  bin/model restore                Undo the last change (restores the newest backup)
+
+Roles: default, playbook, assistant
+The provider comes from the ID: "vendor/model" is OpenRouter, "claude-*" is the Claude API.
+OpenRouter IDs are checked against the live model list before .env is touched;
+pass --no-check to skip that (e.g. offline).
+
+Examples:
+  bin/model deepseek/deepseek-v4.1-flash
+  bin/model google/gemini-2.5-pro playbook
+  bin/model claude-opus-5-5
+  bin/model search flash
+EOF
+}
+
+die() { echo "bin/model: $*" >&2; exit 1; }
+
+var_for() { # <provider> <role>: the .env variable holding that role's model
+  case "$1:$2" in
+    openrouter:default) echo OPENROUTER_MODEL ;;
+    openrouter:playbook) echo PLAYBOOK_MODEL ;;
+    openrouter:assistant) echo ASSISTANT_MODEL ;;
+    anthropic:default) echo ANTHROPIC_DEFAULT_MODEL ;;
+    anthropic:playbook) echo ANTHROPIC_PLAYBOOK_MODEL ;;
+    anthropic:assistant) echo ANTHROPIC_ASSISTANT_MODEL ;;
+    *) die "unknown provider/role: $1/$2" ;;
+  esac
+}
+
+get_var() { # <key> [file]: value of the last KEY= line, quotes stripped
+  awk -v k="$1" '
+    index($0, k "=") == 1 { v = substr($0, length(k) + 2) }
+    END {
+      sub(/\r$/, "", v)
+      if (v ~ /^".*"$/ || v ~ /^'\''.*'\''$/) v = substr(v, 2, length(v) - 2)
+      print v
+    }' "${2:-$ENV_FILE}"
+}
+
+current_provider() {
+  local p
+  p="$(get_var LLM_PROVIDER | tr '[:upper:]' '[:lower:]')"
+  echo "${p:-openrouter}"
+}
+
+show() {
+  local provider role var value
+  provider="$(current_provider)"
+  echo "Provider: $provider"
+  for role in $ROLES; do
+    var="$(var_for "$provider" "$role")"
+    value="$(get_var "$var")"
+    printf '  %-10s %-40s (%s)\n' "$role" "${value:-<unset: app fallback>}" "$var"
+  done
+}
+
+fetch_models() { # prints "id<TAB>name" for every OpenRouter model
+  curl -fsS --max-time 15 "$MODELS_URL" |
+    node -e '
+      let s = "";
+      process.stdin.on("data", (d) => (s += d)).on("end", () => {
+        for (const m of JSON.parse(s).data) console.log(`${m.id}\t${m.name}`);
+      });' ||
+    die "could not fetch the OpenRouter model list (offline? use --no-check)"
+}
+
+search() {
+  [ -n "${1:-}" ] || die "usage: bin/model search <term>"
+  local matches
+  matches="$(fetch_models | grep -i -- "$1" || true)"
+  [ -n "$matches" ] || die "no OpenRouter models match \"$1\""
+  echo "$matches" | sort | awk -F'\t' '{ printf "  %-50s %s\n", $1, $2 }'
+}
+
+check_openrouter_id() {
+  local models segment
+  models="$(fetch_models)"
+  if ! grep -qxF -- "$1" <<<"$(cut -f1 <<<"$models")"; then
+    segment="${1##*/}"
+    echo "bin/model: \"$1\" is not an OpenRouter model ID." >&2
+    { cut -f1 <<<"$models" | grep -iF -- "${segment%%:*}" | sort | head -10 | sed 's/^/  did you mean: /' >&2; } || true
+    exit 1
+  fi
+}
+
+prune_backups() {
+  ls -1 "$BACKUP_DIR" | grep '^env\.' | sort -r | tail -n +$((KEEP_BACKUPS + 1)) |
+    while read -r old; do rm -f "$BACKUP_DIR/$old"; done
+}
+
+backup_env() {
+  local name
+  mkdir -p "$BACKUP_DIR"
+  chmod 700 "$BACKUP_DIR"
+  local stamp n=1
+  stamp="env.$(date +%Y%m%d-%H%M%S)"
+  name="$stamp"
+  # Same-second backups get -2, -3, ... so name order stays newest-last.
+  while [ -e "$BACKUP_DIR/$name" ]; do n=$((n + 1)); name="$stamp-$n"; done
+  cp -p "$ENV_FILE" "$BACKUP_DIR/$name"
+  prune_backups
+  echo "Backed up .env to .env.backups/$name"
+}
+
+# set_vars KEY=VALUE...: rewrite only those keys in .env, safely.
+set_vars() {
+  local updates="" pair key changed=0 keys_re
+  for pair in "$@"; do
+    key="${pair%%=*}"
+    [ "$(get_var "$key")" = "${pair#*=}" ] || changed=1
+    updates="$updates$pair;"
+  done
+  if [ "$changed" = 0 ]; then
+    echo "Already set; .env unchanged."
+    return
+  fi
+
+  # Copy first so the temp file keeps .env's permissions, then fill it.
+  TMP_FILE="$(mktemp "$ROOT/.env.tmp.XXXXXX")"
+  trap 'rm -f "$TMP_FILE"' EXIT
+  cp -p "$ENV_FILE" "$TMP_FILE"
+  awk -v updates="$updates" '
+    BEGIN {
+      n = split(updates, lines, ";")
+      for (i = 1; i <= n; i++) {
+        if (lines[i] == "") continue
+        p = index(lines[i], "=")
+        k = substr(lines[i], 1, p - 1)
+        val[k] = substr(lines[i], p + 1)
+        order[++count] = k
+      }
+    }
+    {
+      p = index($0, "=")
+      k = p > 1 ? substr($0, 1, p - 1) : ""
+      if (k in val) { print k "=" val[k]; seen[k] = 1 } else print
+    }
+    END { for (i = 1; i <= count; i++) if (!(order[i] in seen)) print order[i] "=" val[order[i]] }
+  ' "$ENV_FILE" >"$TMP_FILE"
+
+  # Verify before replacing: every unmanaged line is identical and in order,
+  # and every managed key now holds the value we asked for.
+  keys_re="^($(echo "$MANAGED_KEYS" | tr ' ' '|'))="
+  cmp -s <(grep -Ev "$keys_re" "$ENV_FILE" || true) <(grep -Ev "$keys_re" "$TMP_FILE" || true) ||
+    die "safety check failed: other .env lines would change. .env left untouched."
+  for pair in "$@"; do
+    [ "$(get_var "${pair%%=*}" "$TMP_FILE")" = "${pair#*=}" ] ||
+      die "safety check failed: ${pair%%=*} was not written. .env left untouched."
+  done
+
+  backup_env
+  mv "$TMP_FILE" "$ENV_FILE"
+  trap - EXIT
+}
+
+use_model() {
+  local id="$1" check="$2" provider role var pairs=()
+  shift 2
+  [[ "$id" =~ ^[A-Za-z0-9._:/~@-]+$ ]] || die "\"$id\" does not look like a model ID"
+
+  if [[ "$id" == */* ]]; then
+    provider=openrouter
+  elif [[ "$id" == claude-* ]]; then
+    provider=anthropic
+  else
+    die "can't tell the provider for \"$id\": OpenRouter IDs look like vendor/model, Claude API IDs like claude-opus-5-5"
+  fi
+  [ "$provider" = openrouter ] && [ "$check" = 1 ] && check_openrouter_id "$id"
+
+  local roles="${*:-$ROLES}"
+  for role in $roles; do
+    case " $ROLES " in *" $role "*) ;; *) die "unknown role \"$role\" (expected: $ROLES)" ;; esac
+    var="$(var_for "$provider" "$role")"
+    pairs+=("$var=$id")
+  done
+  set_vars "LLM_PROVIDER=$provider" "${pairs[@]}"
+}
+
+restore() {
+  local newest
+  newest="$(ls -1 "$BACKUP_DIR" 2>/dev/null | grep '^env\.' | sort -r | head -1 || true)"
+  [ -n "$newest" ] || die "no backups in .env.backups/"
+  if cmp -s "$BACKUP_DIR/$newest" "$ENV_FILE"; then
+    echo ".env already matches .env.backups/$newest"
+  else
+    backup_env
+    cp "$BACKUP_DIR/$newest" "$ENV_FILE"
+    echo "Restored .env from .env.backups/$newest"
+  fi
+}
+
+main() {
+  [ -f "$ENV_FILE" ] || die "no .env at $ENV_FILE"
+  [ -L "$ENV_FILE" ] && die ".env is a symlink; refusing to replace it"
+
+  local check=1 args=() a
+  for a in "$@"; do
+    if [ "$a" = --no-check ]; then check=0; else args+=("$a"); fi
+  done
+  set -- ${args[@]+"${args[@]}"}
+
+  case "${1:-}" in
+    "") show; return ;;
+    -h | --help | help) usage; return ;;
+    search) search "${2:-}"; return ;;
+    restore) restore ;;
+    openrouter | anthropic) set_vars "LLM_PROVIDER=$1" ;;
+    -*) die "unknown option $1 (see bin/model help)" ;;
+    *) use_model "$1" "$check" "${@:2}" ;;
+  esac
+  echo
+  show
+  echo
+  echo "Restart the dev server (or docker-compose) to pick this up."
+}
+
+main "$@"

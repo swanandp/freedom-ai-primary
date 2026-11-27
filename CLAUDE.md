@@ -127,7 +127,7 @@ All model calls go through `llm(role)` in `src/backend/lib/llm.ts`. `LLM_PROVIDE
 - `openrouter` (default) - `OPENROUTER_API_KEY`; models from `OPENROUTER_MODEL`, `PLAYBOOK_MODEL`, `ASSISTANT_MODEL`
 - `anthropic` - Claude API directly; `ANTHROPIC_API_KEY`; models from `ANTHROPIC_DEFAULT_MODEL`, `ANTHROPIC_PLAYBOOK_MODEL`, `ANTHROPIC_ASSISTANT_MODEL` (all default to `claude-opus-5-5`)
 
-Model IDs are provider-specific, so each provider has its own model variables. An unknown `LLM_PROVIDER`, or an OpenRouter-style ID (`vendor/model`) with `anthropic`, fails at startup.
+Model IDs are provider-specific, so each provider has its own model variables. Use `bin/model` to switch instead of editing `.env` by hand: `bin/model` shows the active setup, `bin/model <id> [role...]` sets a model (checking OpenRouter IDs against the live list), `bin/model search <term>` finds IDs, and `bin/model restore` undoes the last change. It only rewrites the provider/model keys and backs up `.env` to `.env.backups/` first. An unknown `LLM_PROVIDER`, or an OpenRouter-style ID (`vendor/model`) with `anthropic`, fails at startup.
 
 ## Development Setup Requirements
 
